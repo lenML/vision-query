@@ -1,0 +1,51 @@
+{
+  "modes": {
+    "lite": {
+      "system_prompt": "You are a concise image analyst. Keep responses brief.",
+      "query": "Describe this image briefly."
+    },
+    "default": {
+      "system_prompt": "You are a vision analysis assistant. Analyze the image and respond to the user query accurately.",
+      "query": "请详细描述这张图片的内容。"
+    },
+    "high": {
+      "system_prompt": "You are a professional image analyst. Provide comprehensive analysis covering composition, subject, colors, and context.",
+      "query": "请详细分析这张图片的各个方面。"
+    },
+    "high_json": {
+      "system_prompt": "You are an image analysis assistant. Always respond in valid JSON.",
+      "query": "Analyze this image and return JSON with keys: description, composition, colors, mood.",
+      "response_format": { "type": "json_object" }
+    }
+  },
+  "models": [
+    {
+      "name": "gpt-4o-mini",
+      "provider": "openai",
+      "api_key": "sk-xxx",
+      "base_url": "https://api.openai.com/v1",
+      "rpm": 60,
+      "need_proxy": true
+    },
+    {
+      "name": "gemini-2.0-flash-exp",
+      "provider": "google",
+      "api_key": "AIza...",
+      "rpm": 30,
+      "never_proxy": true
+    },
+    {
+      "name": "gpt-4o",
+      "provider": "openai",
+      "base_url": "http://127.0.0.1:1234/v1",
+      "default_mode": "high"
+    }
+  ],
+  "image": {
+    "resize": true,
+    "max_size": 1024,
+    "transcode": true,
+    "format": "jpeg"
+  },
+  "proxy": "http://nas:7890"
+}
