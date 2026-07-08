@@ -3,18 +3,16 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { cwd, exit } from 'node:process';
 
-function find_config_path(): string {
+function find_config_path(use_global: boolean): string {
   const env_path = process.env['VISION_QUERY_CONFIG_PATH'];
   if (env_path != null) { return env_path; }
 
-  const local = join(cwd(), 'vision-query.config.json');
-  if (existsSync(local)) { return local; }
+  if (use_global) {
+    return join(homedir(), '.vision-query.config.json');
+  }
 
-  const home = join(homedir(), '.vision-query.config.json');
-  if (existsSync(home)) { return home; }
-
-  // default: write to pwd
-  return local;
+  // local: pwd
+  return join(cwd(), 'vision-query.config.json');
 }
 
 function load_raw_config(config_path: string): Record<string, unknown> {
@@ -49,7 +47,6 @@ function set_at_path(obj: Record<string, unknown>, path: string, value: unknown)
     const val = cur[key];
 
     if (val == null) {
-      // auto-create intermediate node
       const new_val = next_is_index ? [] : {};
       cur[key] = new_val;
       cur = new_val as Record<string, unknown>;
@@ -61,7 +58,6 @@ function set_at_path(obj: Record<string, unknown>, path: string, value: unknown)
   const last_key = keys[keys.length - 1]!;
 
   if (/^\d+$/.test(last_key)) {
-    // shouldn't happen for valid config paths, but handle gracefully
     cur[last_key] = value;
   } else {
     cur[last_key] = value;
@@ -93,22 +89,30 @@ function format_value(v: unknown): string {
 }
 
 export async function run_config_cmd(args: string[]): Promise<void> {
-  const action = args[0];
+  // parse --global flag from args
+  const global_idx = args.indexOf('--global');
+  const use_global = global_idx !== -1;
+  const filtered = global_idx !== -1
+    ? [...args.slice(0, global_idx), ...args.slice(global_idx + 1)]
+    : args;
+
+  const action = filtered[0];
+  const config_path = find_config_path(use_global);
 
   if (action == null || action === 'list' || action === 'ls') {
-    const config_path = find_config_path();
     const cfg = existsSync(config_path) ? load_raw_config(config_path) : {};
+    const label = use_global ? '~/.vision-query.config.json' : './vision-query.config.json';
+    console.log(`# ${label}`);
     console.log(JSON.stringify(cfg, null, 2));
     return;
   }
 
   if (action === 'get') {
-    const path = args[1];
+    const path = filtered[1];
     if (path == null) {
-      console.error('Usage: vision-query config get <path>');
+      console.error('Usage: vision-query config [--global] get <path>');
       exit(1);
     }
-    const config_path = find_config_path();
     const cfg = load_raw_config(config_path);
     const val = get_at_path(cfg, path);
     console.log(format_value(val));
@@ -116,19 +120,17 @@ export async function run_config_cmd(args: string[]): Promise<void> {
   }
 
   if (action === 'set') {
-    const path = args[1];
-    const raw_value = args.slice(2).join(' ');
+    const path = filtered[1];
+    const raw_value = filtered.slice(2).join(' ');
 
     if (path == null || raw_value === '') {
-      console.error('Usage: vision-query config set <path> <value>');
+      console.error('Usage: vision-query config [--global] set <path> <value>');
       exit(1);
     }
 
     const value = parse_cli_value(raw_value);
-    const config_path = find_config_path();
-
-    // ensure parent dir exists
     const parent_dir = dirname(config_path);
+
     if (!existsSync(parent_dir)) {
       mkdirSync(parent_dir, { recursive: true });
     }
@@ -136,10 +138,11 @@ export async function run_config_cmd(args: string[]): Promise<void> {
     const cfg = load_raw_config(config_path);
     set_at_path(cfg, path, value);
     writeFileSync(config_path, JSON.stringify(cfg, null, 2) + '\n');
-    console.log(`Set ${path} = ${format_value(value)}`);
+    const label = use_global ? '~/.vision-query.config.json' : './vision-query.config.json';
+    console.log(`[${label}] Set ${path} = ${format_value(value)}`);
     return;
   }
 
-  console.error('Usage: vision-query config <get|set|list> [path] [value]');
+  console.error('Usage: vision-query config [--global] <get|set|list> [path] [value]');
   exit(1);
 }
