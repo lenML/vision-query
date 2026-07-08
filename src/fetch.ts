@@ -1,3 +1,4 @@
+import { connect } from 'node:net';
 import { ProxyAgent as UndiciProxyAgent, Socks5ProxyAgent, request as undici_request, type Dispatcher } from 'undici';
 
 const proxy_cache = new Map<string, typeof fetch>();
@@ -6,7 +7,6 @@ function get_proxied_fetch(proxy_url: string): typeof fetch {
   const cached = proxy_cache.get(proxy_url);
   if (cached != null) { return cached; }
 
-  // SOCKS5 proxy: undici fetch + Socks5ProxyAgent broken in v8.7.0, use undici.request directly
   if (proxy_url.startsWith('socks5://') || proxy_url.startsWith('socks5h://')) {
     const agent = new Socks5ProxyAgent(proxy_url);
     const proxied: typeof fetch = async (input, init) => {
@@ -24,9 +24,7 @@ function get_proxied_fetch(proxy_url: string): typeof fetch {
           dispatcher: agent,
           signal,
         });
-
         const text = await res.body.text();
-
         return {
           ok: res.statusCode >= 200 && res.statusCode < 300,
           status: res.statusCode,
@@ -35,22 +33,17 @@ function get_proxied_fetch(proxy_url: string): typeof fetch {
           json: () => Promise.resolve(JSON.parse(text)),
         } as Response;
       } catch (err) {
-        if (signal?.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
         throw err;
       }
     };
-
     proxy_cache.set(proxy_url, proxied);
     return proxied;
   }
 
   const agent = new UndiciProxyAgent(proxy_url);
-
   const proxied: typeof fetch = (input, init) =>
     fetch(input, { ...init, dispatcher: agent } as RequestInit & { dispatcher: Dispatcher });
-
   proxy_cache.set(proxy_url, proxied);
   return proxied;
 }
@@ -64,27 +57,101 @@ function env_proxy_url(): string | undefined {
     ?? process.env['ALL_PROXY'];
 }
 
-/** 根据模型偏好 + 全局配置，决定用代理还是直连。 */
+// Common proxy candidates for auto-discovery
+const PROXY_CANDIDATES = [
+  { host: '127.0.0.1', port: 10808, url: 'socks5://127.0.0.1:10808' },
+  { host: '127.0.0.1', port: 7890,  url: 'http://127.0.0.1:7890' },
+  { host: '127.0.0.1', port: 7891,  url: 'http://127.0.0.1:7891' },
+];
+
+/** Quick TCP port check (1s timeout). */
+function check_port(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = connect(port, host, () => { sock.destroy(); resolve(true); });
+    sock.on('error', () => { sock.destroy(); resolve(false); });
+    sock.setTimeout(1000, () => { sock.destroy(); resolve(false); });
+  });
+}
+
+/**
+ * Auto-discover proxy: env vars first, then try common local proxy ports.
+ * Returns first working proxy URL, or undefined.
+ */
+async function discover_proxy_url(): Promise<string | undefined> {
+  const env_url = env_proxy_url();
+  if (env_url != null) return env_url;
+
+  const results = await Promise.all(
+    PROXY_CANDIDATES.map(async (c) => ({
+      url: c.url,
+      ok: await check_port(c.host, c.port),
+    })),
+  );
+
+  return results.find((r) => r.ok)?.url;
+}
+
+/**
+ * Create a smart fetch wrapper that:
+ * 1. Tries direct fetch first
+ * 2. On failure, discovers proxy (env / common ports) and retries
+ * 3. Caches the discovered proxy for subsequent calls
+ */
+function make_auto_discovering_fetch(): typeof fetch {
+  let discovered: { url: string; fetch: typeof fetch } | undefined;
+  let discovering = false;
+
+  const wrapper: typeof fetch = async (input, init) => {
+    // try direct first
+    try {
+      return await globalThis.fetch(input, init);
+    } catch { /* direct failed, try proxy */ }
+
+    // discover once
+    if (!discovered && !discovering) {
+      discovering = true;
+      try {
+        const url = await discover_proxy_url();
+        if (url != null) discovered = { url, fetch: get_proxied_fetch(url) };
+      } finally { discovering = false; }
+    }
+
+    if (discovered) return await discovered.fetch(input, init);
+    // no proxy found, rethrow original error by trying direct one more time
+    return await globalThis.fetch(input, init);
+  };
+
+  return wrapper;
+}
+
+/**
+ * Determine the fetch function based on model proxy preferences and global config.
+ * Falls back to auto-discovery when no explicit proxy is configured.
+ */
 export function resolve_fetch(
   need_proxy: boolean | undefined,
   never_proxy: boolean | undefined,
   config_proxy: string | undefined,
 ): typeof fetch {
-  // need_proxy: 强制代理，没有则报错
   if (need_proxy) {
     const url = config_proxy ?? env_proxy_url();
-    if (url == null) { throw new Error('need_proxy=true but no proxy configured'); }
-    return get_proxied_fetch(url);
+    if (url != null) return get_proxied_fetch(url);
+    // auto-discover on first use instead of throwing
+    const wrapper: typeof fetch = async (input, init) => {
+      const proxy_url = await discover_proxy_url();
+      if (proxy_url == null) throw new Error('need_proxy=true but no proxy found');
+      return get_proxied_fetch(proxy_url)(input, init);
+    };
+    return wrapper;
   }
 
-  // never_proxy: 强制直连
-  if (never_proxy) { return globalThis.fetch; }
+  if (never_proxy) return globalThis.fetch;
 
-  // 默认：有配置就用代理，否则直连
   const url = config_proxy ?? env_proxy_url();
-  if (url != null) { return get_proxied_fetch(url); }
+  if (url != null) return get_proxied_fetch(url);
 
-  return globalThis.fetch;
+  // no proxy configured, try direct with auto-fallback
+  return make_auto_discovering_fetch();
 }
 
 export interface ApiRequestOpts {
