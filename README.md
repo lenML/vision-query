@@ -49,6 +49,10 @@ Supports HTTP CONNECT and SOCKS5 proxies. Auto-discovery probes `127.0.0.1:10808
 
 Configure `rpm`, `rpd`, `tpm` per model. Requests are tracked via `~/.vision-query.events.jsonl` across CLI invocations.
 
+## Caching
+
+Results are cached by image content + query + mode (SHA-256). Cache file: `~/.vision-query.cache.json`, 7-day TTL. Use `--no-cache` to skip.
+
 ## CLI Reference
 
 ```
@@ -66,6 +70,7 @@ vision-query modes
 | `--model <name>` | Use a specific model only, no fallback |
 | `--no-compress` | Skip image compression |
 | `--no-transcode` | Skip image transcoding |
+| `--no-cache` | Ignore cached results |
 
 ### Modes
 

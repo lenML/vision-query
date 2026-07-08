@@ -84,6 +84,10 @@ When `proxy` is not configured:
 2. TCP probe: `127.0.0.1:10808` (SOCKS5), `:7890`, `:7891`
 3. Default mode: try direct first, on failure auto-discover and retry
 
+## Caching
+
+Results are cached by image content + query + mode hash in `~/.vision-query.cache.json` (7-day TTL). Use `--no-cache` to bypass.
+
 ## Rate Limiting
 
 Request history persisted to `~/.vision-query.events.jsonl` (JSONL, 24h sliding window). Cross-process, auto-prunes stale entries.
@@ -103,3 +107,4 @@ vision-query modes
 | `--model <name>` | Pin a specific model, skip fallback |
 | `--no-compress` | Disable image compression |
 | `--no-transcode` | Disable image transcoding |
+| `--no-cache` | Ignore cached results |
