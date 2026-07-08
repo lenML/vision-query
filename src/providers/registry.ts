@@ -20,35 +20,21 @@ export interface ModelProvider {
 
 function build_provider(mc: ModelConfig, cfg: Config): ModelProvider {
   const rate_limit: RateLimitConfig = { rpm: mc.rpm, rpd: mc.rpd, tpm: mc.tpm };
-
   switch (mc.provider) {
-    case 'openai': {
+    case 'openai':
       return new OpenAIProvider({
-        api_key: mc.api_key,
-        base_url: mc.base_url,
-        model: mc.name,
-        rate_limit,
-        need_proxy: mc.need_proxy,
-        never_proxy: mc.never_proxy,
-        config_proxy: cfg.proxy,
-        options: mc.options,
+        api_key: mc.api_key, base_url: mc.base_url, model: mc.name,
+        rate_limit, need_proxy: mc.need_proxy, never_proxy: mc.never_proxy,
+        config_proxy: cfg.proxy, options: mc.options,
       });
-    }
-
-    case 'google': {
+    case 'google':
       return new GoogleProvider({
-        api_key: mc.api_key,
-        model: mc.name,
-        rate_limit,
-        need_proxy: mc.need_proxy,
-        never_proxy: mc.never_proxy,
+        api_key: mc.api_key, model: mc.name,
+        rate_limit, need_proxy: mc.need_proxy, never_proxy: mc.never_proxy,
         config_proxy: cfg.proxy,
       });
-    }
-
-    default: {
+    default:
       throw new Error(`Unknown provider type: ${mc.provider satisfies never}`);
-    }
   }
 }
 
@@ -65,15 +51,16 @@ export async function try_providers(
     response_format?: { type: 'json_object' | 'text' };
     json_extract?: string;
   },
+  no_fallback?: boolean,
 ): Promise<string> {
-  for (const provider of providers) {
+  for (let i = 0; i < providers.length; i++) {
     try {
-      return await provider.chat_with_image(params);
+      return await providers[i]!.chat_with_image(params);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (no_fallback) throw err;
       console.error(`Provider failed: ${msg}`);
     }
   }
-
   throw new Error('All providers failed');
 }

@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { exit } from 'node:process';
 import { process_image } from './image.js';
-import { load_config, resolve_mode } from './config.js';
+import { load_config, resolve_mode, list_modes } from './config.js';
 import { create_providers, try_providers } from './providers/registry.js';
 import { run_config_cmd } from './config_cmd.js';
 
@@ -36,16 +36,39 @@ export function create_program(): Command {
       }
     });
 
+  // modes subcommand
+  program
+    .command('modes')
+    .description('List available mode presets')
+    .action(() => {
+      const modes = list_modes();
+      const max_len = Math.max(...modes.map((m) => m.name.length));
+      for (const m of modes) {
+        console.log(`  ${m.name.padEnd(max_len)}  ${m.desc}`);
+      }
+    });
+
   // main command
   program
     .argument('<paths...>', 'Image paths or URLs')
     .option('-q, --query <text>', 'Query text')
-    .option('--mode <name>', 'Mode preset (lite / default / high / high_json, or custom)')
+    .option('--mode <name>', 'Mode preset (see `vision-query modes`)')
+    .option('--model <name>', 'Use a specific model only, skip fallback')
     .option('--no-compress', 'Disable image compression')
     .option('--no-transcode', 'Disable image transcoding')
     .action(async (paths: string[], options: Record<string, unknown>) => {
       try {
         const cfg = load_config();
+
+        // filter / validate model
+        const model_name = options['model'] as string | undefined;
+        let models = cfg.models;
+        if (model_name) {
+          models = cfg.models.filter((m) => m.name === model_name);
+          if (models.length === 0) {
+            throw new Error(`Model "${model_name}" not found in config`);
+          }
+        }
 
         const do_resize = options['compress'] === false ? false : (cfg.image?.resize ?? true);
         const do_transcode = options['transcode'] === false ? false : (cfg.image?.transcode ?? true);
@@ -62,23 +85,19 @@ export function create_program(): Command {
           ),
         );
 
-        const providers = create_providers(cfg.models, cfg);
+        const providers = create_providers(models, cfg);
 
-        const model_mode_name = cfg.models[0]?.default_mode;
+        const model_mode_name = models[0]?.default_mode;
         const effective_mode_name = (options['mode'] as string | undefined) ?? model_mode_name;
         const mode_cfg = resolve_mode(effective_mode_name, cfg.modes);
-        const query = (options['query'] as string | undefined) || mode_cfg.query || '\u8bf7\u8be6\u7ec6\u63cf\u8ff0\u8fd9\u5f20\u56fe\u7247\u7684\u5185\u5bb9\u3002';
+        const query = (options['query'] as string | undefined) || mode_cfg.query || '请详细描述这张图片的内容。';
         const system_prompt = mode_cfg.system_prompt;
         const response_format = mode_cfg.response_format;
         const json_extract = mode_cfg.json_extract;
 
         const result = await try_providers(providers, {
-          images,
-          query,
-          system_prompt,
-          response_format,
-          json_extract,
-        });
+          images, query, system_prompt, response_format, json_extract,
+        }, model_name != null);
 
         console.log(result);
       } catch (err) {
