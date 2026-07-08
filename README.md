@@ -5,7 +5,7 @@ CLI tool for querying images via AI vision models. Supports Google Gemini, OpenA
 ## Install
 
 ```bash
-npm install -g vision-query
+npm install -g @lenml/vision-query
 # or
 git clone <repo> && cd vision-query && pnpm install && pnpm run build
 ```
@@ -57,7 +57,7 @@ Results are cached by image content + query + mode (SHA-256). Cache file: `~/.vi
 
 ```
 vision-query [options] <image paths...>
-vision-query config [--global] <get|set|list> [path] [value]
+vision-query config [--global] <get|set|list|path> [path] [value]
 vision-query modes
 ```
 

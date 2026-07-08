@@ -1,5 +1,5 @@
 {
-  "name": "vision-query",
+  "name": "@lenml/vision-query",
   "version": "1.0.0",
   "description": "CLI tool for querying images via vision models",
   "type": "module",

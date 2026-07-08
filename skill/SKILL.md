@@ -13,7 +13,7 @@ CLI tool for analyzing images with AI vision models. Supports multiple providers
 
 ```bash
 # install
-npm install -g vision-query
+npm install -g @lenml/vision-query
 # or local
 pnpm install && pnpm run build
 
@@ -96,7 +96,7 @@ Request history persisted to `~/.vision-query.events.jsonl` (JSONL, 24h sliding 
 
 ```
 vision-query [options] <paths...>
-vision-query config [--global] <get|set|list> [path] [value]
+vision-query config [--global] <get|set|list|path> [path] [value]
 vision-query modes
 ```
 
