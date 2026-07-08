@@ -58,7 +58,10 @@ export class GoogleProvider implements ModelProvider {
       this.do_fetch,
     );
 
-    this.limiter.record();
+    // parse usage for tpm tracking
+    const usage = (data as { usage?: { total_input_tokens?: number } }).usage;
+    const input_tokens = usage?.total_input_tokens;
+    this.limiter.record(input_tokens);
 
     const root = data as {
       steps?: { type: string; content: { type: string; text: string }[] }[];

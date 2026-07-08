@@ -1,10 +1,50 @@
-import { ProxyAgent as UndiciProxyAgent, type Dispatcher } from 'undici';
+import { ProxyAgent as UndiciProxyAgent, Socks5ProxyAgent, request as undici_request, type Dispatcher } from 'undici';
 
 const proxy_cache = new Map<string, typeof fetch>();
 
 function get_proxied_fetch(proxy_url: string): typeof fetch {
   const cached = proxy_cache.get(proxy_url);
   if (cached != null) { return cached; }
+
+  // SOCKS5 proxy: undici fetch + Socks5ProxyAgent broken in v8.7.0, use undici.request directly
+  if (proxy_url.startsWith('socks5://') || proxy_url.startsWith('socks5h://')) {
+    const agent = new Socks5ProxyAgent(proxy_url);
+    const proxied: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input.url);
+      const method = init?.method ?? 'POST';
+      const headers = init?.headers as Record<string, string> | undefined;
+      const body = init?.body as string | undefined;
+      const signal = init?.signal;
+
+      try {
+        const res = await undici_request(url, {
+          method,
+          headers: { ...headers },
+          body,
+          dispatcher: agent,
+          signal,
+        });
+
+        const text = await res.body.text();
+
+        return {
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          headers: new Headers(),
+          text: () => Promise.resolve(text),
+          json: () => Promise.resolve(JSON.parse(text)),
+        } as Response;
+      } catch (err) {
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        throw err;
+      }
+    };
+
+    proxy_cache.set(proxy_url, proxied);
+    return proxied;
+  }
 
   const agent = new UndiciProxyAgent(proxy_url);
 

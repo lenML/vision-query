@@ -21,9 +21,11 @@ export interface ModelConfig {
   rpd?: number;
   tpm?: number;
   default_mode?: string;
-  need_proxy?: boolean;
-  never_proxy?: boolean;
-}
+    need_proxy?: boolean;
+    never_proxy?: boolean;
+    /** Extra JSON body fields passed to the API request (eg thinking, tools). */
+    options?: Record<string, unknown>;
+  }
 
 export interface Config {
   modes?: Record<string, ModeConfig>;

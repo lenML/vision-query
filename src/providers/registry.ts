@@ -31,6 +31,7 @@ function build_provider(mc: ModelConfig, cfg: Config): ModelProvider {
         need_proxy: mc.need_proxy,
         never_proxy: mc.never_proxy,
         config_proxy: cfg.proxy,
+        options: mc.options,
       });
     }
 

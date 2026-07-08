@@ -12,6 +12,7 @@ export interface OpenAIProviderOptions {
   need_proxy?: boolean;
   never_proxy?: boolean;
   config_proxy?: string;
+  options?: Record<string, unknown>;
 }
 
 export class OpenAIProvider implements ModelProvider {
@@ -20,6 +21,7 @@ export class OpenAIProvider implements ModelProvider {
   private model: string;
   private limiter: RateLimiter;
   private do_fetch: typeof fetch;
+  private options?: Record<string, unknown>;
 
   constructor(options: OpenAIProviderOptions = {}) {
     this.api_key = options.api_key ?? process.env['OPENAI_API_KEY'] ?? '';
@@ -27,6 +29,7 @@ export class OpenAIProvider implements ModelProvider {
     this.model = options.model ?? process.env['OPENAI_MODEL'] ?? 'gpt-4o-mini';
     this.limiter = new RateLimiter(options.rate_limit);
     this.do_fetch = resolve_fetch(options.need_proxy, options.never_proxy, options.config_proxy);
+    this.options = options.options;
   }
 
   async chat_with_image(params: {
@@ -55,7 +58,7 @@ export class OpenAIProvider implements ModelProvider {
       ],
     });
 
-    const body: Record<string, unknown> = { model: this.model, messages };
+    const body: Record<string, unknown> = { model: this.model, messages, ...this.options };
 
     if (params.response_format?.type === 'json_object') {
       body['response_format'] = { type: 'json_object' };
