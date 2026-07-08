@@ -119,6 +119,11 @@ export async function run_config_cmd(args: string[]): Promise<void> {
     return;
   }
 
+  if (action === 'path') {
+    console.log(config_path);
+    return;
+  }
+
   if (action === 'set') {
     const path = filtered[1];
     const raw_value = filtered.slice(2).join(' ');
