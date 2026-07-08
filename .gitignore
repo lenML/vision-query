@@ -143,3 +143,7 @@ vite.config.ts.timestamp-*
 .vite/
 
 tests/data/
+/test*.js
+/test*.mjs
+/test*.ts
+vision-query.config.json
