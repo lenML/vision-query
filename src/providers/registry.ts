@@ -1,4 +1,4 @@
-import type { ModelConfig } from '../config.js';
+import type { Config, ModelConfig } from '../config.js';
 import { OpenAIProvider } from './openai.js';
 import { GoogleProvider } from './google.js';
 import type { RateLimitConfig } from '../rate_limiter.js';
@@ -18,7 +18,7 @@ export interface ModelProvider {
   }): Promise<string>;
 }
 
-function build_provider(mc: ModelConfig): ModelProvider {
+function build_provider(mc: ModelConfig, cfg: Config): ModelProvider {
   const rate_limit: RateLimitConfig = { rpm: mc.rpm, rpd: mc.rpd, tpm: mc.tpm };
 
   switch (mc.provider) {
@@ -30,6 +30,7 @@ function build_provider(mc: ModelConfig): ModelProvider {
         rate_limit,
         need_proxy: mc.need_proxy,
         never_proxy: mc.never_proxy,
+        config_proxy: cfg.proxy,
       });
     }
 
@@ -40,6 +41,7 @@ function build_provider(mc: ModelConfig): ModelProvider {
         rate_limit,
         need_proxy: mc.need_proxy,
         never_proxy: mc.never_proxy,
+        config_proxy: cfg.proxy,
       });
     }
 
@@ -49,8 +51,8 @@ function build_provider(mc: ModelConfig): ModelProvider {
   }
 }
 
-export function create_providers(models: ModelConfig[]): ModelProvider[] {
-  return models.map(build_provider);
+export function create_providers(models: ModelConfig[], cfg: Config): ModelProvider[] {
+  return models.map((m) => build_provider(m, cfg));
 }
 
 export async function try_providers(

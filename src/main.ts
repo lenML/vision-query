@@ -3,11 +3,19 @@ import { argv, exit } from 'node:process';
 import { parse_args, CliError } from './cli.js';
 import { process_image } from './image.js';
 import { load_config, resolve_mode } from './config.js';
-import type { ModeConfig } from './config.js';
 import { create_providers, try_providers } from './providers/registry.js';
+import { run_config_cmd } from './config_cmd.js';
 
 async function main(): Promise<void> {
-  const opts = parse_args(argv.slice(2));
+  const args = argv.slice(2);
+
+  // config 子命令
+  if (args[0] === 'config') {
+    await run_config_cmd(args.slice(1));
+    return;
+  }
+
+  const opts = parse_args(args);
   const cfg = load_config();
 
   const do_resize = opts.no_compress ? false : (cfg.image?.resize ?? true);
@@ -25,12 +33,11 @@ async function main(): Promise<void> {
     ),
   );
 
-  const providers = create_providers(cfg.models);
+  const providers = create_providers(cfg.models, cfg);
 
-  // 弹性的 mode + query 优先级: CLI > mode config > default
   const model_mode_name = cfg.models[0]?.default_mode;
   const effective_mode_name = opts.mode ?? model_mode_name;
-  const mode_cfg: ModeConfig = resolve_mode(effective_mode_name, cfg.modes);
+  const mode_cfg = resolve_mode(effective_mode_name, cfg.modes);
   const query = opts.query || mode_cfg.query || '请详细描述这张图片的内容。';
   const system_prompt = mode_cfg.system_prompt;
   const response_format = mode_cfg.response_format;
